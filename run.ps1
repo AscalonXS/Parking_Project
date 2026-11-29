@@ -10,6 +10,7 @@ Get-ChildItem -Path "handler", "services" -Filter *.java |
 
 Add-Content -Path "sources.txt" -Value "DB\UserDao.java" -Encoding Ascii
 Add-Content -Path "sources.txt" -Value "Server.java" -Encoding Ascii
+Add-Content -Path "sources.txt" -Value "ArduinoSerialListener.java" -Encoding Ascii
 
 javac -cp $cp -d out "@sources.txt"
 

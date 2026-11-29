@@ -1,6 +1,6 @@
 package  services;
 
-import java.lang.classfile.instruction.ReturnInstruction;
+// import java.lang.classfile.instruction.ReturnInstruction;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -18,7 +18,8 @@ import  Parking_Classes.Parking;
         private Map<String, Parking> lots = new HashMap<>();
         private  Map<String, Car> cars = new HashMap<>();
         private Map<String, Integer> open_sessions = new HashMap<>();
-
+        private final java.util.Map<String, java.util.Deque<ParkSpace>> hardwareTakenSpaces = new HashMap<>();
+    
         public ParkingService() 
         {
             //loading the parking 
@@ -62,13 +63,16 @@ import  Parking_Classes.Parking;
             if (theCar.hasPublicSpace()) 
             {
                 // The Car Already have a park Space
-                return  new ParkResult(false, "The Car is already parked", theCar.getPs().getBelongToWhichParking().getParkName(), null );   
+                String parkedLotName = (theCar.getPs() != null && theCar.getPs().getBelongToWhichParking() != null)
+                    ? theCar.getPs().getBelongToWhichParking().getParkName()
+                    : null;
+                return  new ParkResult(false, "The Car is already parked", parkedLotName, null );   
             }
 
             if (lot.isFull())
                 {
                 //Parking lot is full then return message IS FULL DAWG YOU CANT
-                return  new ParkResult(false,"Lot is Full", theCar.getPs().getBelongToWhichParking().getParkName(), null );   
+                return  new ParkResult(false,"Lot is Full", lot.getParkName(), null );   
 
             }   
             
@@ -113,6 +117,50 @@ import  Parking_Classes.Parking;
            a.endSession(open_sessions.get(carNumber),LocalDateTime.now(), fare);
 
            return  new LeaveResult(true,"Leave the Park Space is Succeed", fare, theCar.getBalance(), minutes.toMinutes());
+        }
+
+        //handling hardware event
+        public synchronized void handleHardwareEvent(String lotName, String event, int reportedAvailable)
+        {
+            Parking lot = lots.get(lotName);
+            if (lot == null)
+            {
+                System.err.println("[Hardware] Lot not found: " + lotName);
+                return;
+            }
+
+            java.util.Deque<ParkSpace> takenStack =
+                hardwareTakenSpaces.computeIfAbsent(lotName, k -> new java.util.ArrayDeque<>());
+
+            if ("IN".equalsIgnoreCase(event))
+            {
+                if (lot.isFull())
+                {
+                    System.out.println("[Hardware] Lot " + lotName + " is already full; ignoring IN");
+                    return;
+                }
+                ParkSpace ps = lot.takeParkSpace();
+                if (ps != null)
+                {
+                    ps.setIsTaken(true);
+                    takenStack.push(ps);
+                    temp.saveSpaceStatus(lot.getParkName(), ps.getID(), true);
+                    System.out.println("[Hardware] Marked space " + ps.getID() + " taken in " + lotName + " (Arduino available=" + reportedAvailable + ")");
+                }
+            }
+            else if ("OUT".equalsIgnoreCase(event))
+            {
+                if (takenStack.isEmpty())
+                {
+                    System.out.println("[Hardware] No taken space to free in " + lotName + "; ignoring OUT");
+                    return;
+                }
+                ParkSpace freedSpace = takenStack.pop();
+                freedSpace.setIsTaken(false);
+                lot.addAvailableParkSpace(freedSpace);
+                temp.saveSpaceStatus(lot.getParkName(), freedSpace.getID(), false);
+                System.out.println("[Hardware] Freed space " + freedSpace.getID() + " in " + lotName + " (Arduino available=" + reportedAvailable + ")");
+            }
         }
 
         public List<LotSummary> getLots()

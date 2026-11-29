@@ -47,7 +47,7 @@ public class UserDao
     public UserAccount findByUsername(String username)
     {
         String sql = "SELECT u.id, u.username, u.role, "
-                   + "(SELECT TOP 1 c.plate_number FROM cars c WHERE c.user_id = u.id ORDER BY c.id) AS car_number "
+                   + "(SELECT c.plate_number FROM cars c WHERE c.user_id = u.id ORDER BY c.id LIMIT 1) AS car_number "
                    + "FROM users u WHERE u.username = ?";
 
         try 
@@ -74,7 +74,7 @@ public class UserDao
 
     public boolean checkPassword(String username, String password)
     {
-        String sql = "SELECT password_hash FROM users WHERE username = ?";
+        String sql = "SELECT password FROM users WHERE username = ?";
 
         try (Connection con = DataBase.getConnection(); PreparedStatement ps = con.prepareStatement(sql))
         {
@@ -87,7 +87,7 @@ public class UserDao
                     return false;
                 }
                 // compared in Java, because SQL Server ignores upper/lower case when it compares text
-                return rs.getString("password_hash").equals(password);
+                return rs.getString("password").equals(password);
             }
         }
         catch (SQLException e)
@@ -103,7 +103,7 @@ public class UserDao
             throw new IllegalArgumentException("role must be \"user\" or \"monitor\"");
         }
 
-        String sql = "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)";
+        String sql = "INSERT INTO users (username, password, role) VALUES (?, ?, ?)";
 
         try (Connection con = DataBase.getConnection();PreparedStatement ps = con.prepareStatement(sql))
         {

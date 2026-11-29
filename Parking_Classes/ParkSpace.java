@@ -1,5 +1,7 @@
 package Parking_Classes;
 
+import java.util.Objects;
+
 public class  ParkSpace
 {
     private  boolean isTaken;
@@ -43,13 +45,14 @@ public class  ParkSpace
 
         ParkSpace other = (ParkSpace) obj;
 
-        return this.ID.equals(other.ID) && this.belongToWhichParking.equals(other.belongToWhichParking);
+        //Objects.equals so null ID or null belongToWhichParking cannot throw NullPointerException
+        return Objects.equals(this.ID, other.ID) && Objects.equals(this.belongToWhichParking, other.belongToWhichParking);
     }
 
     @Override
     public int hashCode()
     {
-        return this.belongToWhichParking.hashCode() + this.ID.hashCode();
+        return Objects.hash(this.belongToWhichParking, this.ID);
     }
 
 

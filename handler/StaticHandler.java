@@ -2,6 +2,8 @@ package handler;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
+import services.SessionManager;
+
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URLDecoder;
@@ -13,12 +15,18 @@ import java.util.Locale;
 
 public class StaticHandler implements HttpHandler {
     private final Path webRoot;
+    private final SessionManager sessionManager;
     
     public StaticHandler(){
-        this("ui");
+        this("ui", null);
     }
     public StaticHandler(String webRootDir){
+        this(webRootDir, null);
+    }
+
+    public StaticHandler(String webRootDir, SessionManager sessionManager) {
         this.webRoot = Paths.get(webRootDir).toAbsolutePath().normalize();
+        this.sessionManager = sessionManager;
     }
 
     @Override
@@ -40,10 +48,17 @@ public class StaticHandler implements HttpHandler {
                 return;
             }
 
-            String relativePath = decodedPath.equals("/") ? "index.html" : decodedPath.replaceFirst("^/+", "");
+            String relativePath = decodedPath.equals("/") ? "login.html" : decodedPath.replaceFirst("^/+", "");
 
             if(relativePath.isEmpty()){
-                relativePath = "index.html";
+                relativePath = "login.html";
+            }
+
+            if (relativePath.equals("index.html") && !isAuthenticated(ex)) {
+                ex.getResponseHeaders().set("Location", "/login.html");
+                ex.sendResponseHeaders(302, -1);
+                ex.close();
+                return;
             }
 
             Path targetFile = webRoot.resolve(relativePath).normalize();
@@ -76,6 +91,20 @@ public class StaticHandler implements HttpHandler {
                     ex.close();
                 }         
             }   
+    }
+
+    //cookie against SessionManger
+    private boolean isAuthenticated(HttpExchange ex) {
+        if (sessionManager == null) return true;
+        String cookieHeader = ex.getRequestHeaders().getFirst("Cookie");
+        if (cookieHeader == null || cookieHeader.isBlank()) return false;
+        for (String part : cookieHeader.split(";")) {
+         String[] kv = part.trim().split("=", 2);
+            if (kv.length == 2 && !kv[1].isBlank()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String detectContentType(String filename){

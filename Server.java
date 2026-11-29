@@ -42,10 +42,13 @@ class Server {
         serv.createContext("/api/leave", userHandler);
         serv.createContext("/api/car", userHandler);
         
-        serv.createContext("/", new StaticHandler("ui"));
+        serv.createContext("/", new StaticHandler("ui", sessionManager));
         
         serv.start();
         System.out.println("Server started on http://localhost:8080");
+
+        //starts background csv serial listener after server starts
+        new ArduinoSerialListener("COM3", parkingService).start();
 
         } catch (IOException e) 
         {

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Turtle Park - Login</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        margin: 0;
+      }
+      .login-card {
+        width: 100%;
+        max-width: 380px;
+        padding: 24px;
+        border: 2px solid #1f3a2e;
+        border-radius: 12px;
+        background: #ffffff;
+      }
+      .login-card h1 {
+        margin-top: 0;
+        font-size: 1.4rem;
+      }
+      .login-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+      .login-field input {
+        padding: 10px 12px;
+        border: 1px solid #888;
+        border-radius: 8px;
+        font-size: 1rem;
+      }
+      .login-btn {
+        width: 100%;
+        padding: 12px;
+        border: none;
+        border-radius: 8px;
+        background: #1f4d36;
+        color: #fff;
+        font-size: 1rem;
+        cursor: pointer;
+      }
+      .login-error {
+        margin-top: 10px;
+        color: #b00020;
+        font-size: 0.9rem;
+        min-height: 1.2em;
+      }
+    </style>
+  </head>
+  <body>
+    <form class="login-card" id="login-form">
+      <h1>TURTLE PARK</h1>
+      <p>Sign in to view and reserve your spot.</p>
+
+      <div class="login-field">
+        <label for="username">Username</label>
+        <input
+          id="username"
+          name="username"
+          type="text"
+          value="geobugi"
+          required
+          autocomplete="username"
+        />
+      </div>
+
+      <div class="login-field">
+        <label for="password">Password</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          value="pass123"
+          required
+          autocomplete="current-password"
+        />
+      </div>
+
+      <button type="submit" class="login-btn">Log In</button>
+      <div class="login-error" id="login-error"></div>
+    </form>
+
+    <script>
+      const form = document.getElementById("login-form");
+      const errorEl = document.getElementById("login-error");
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errorEl.textContent = "";
+
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value;
+
+        try {
+          const res = await fetch("/api/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ username, password }),
+          });
+
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            errorEl.textContent =
+              data.error || "Login failed (" + res.status + ")";
+            return;
+          }
+
+          window.location.href = "/index.html";
+        } catch (err) {
+          errorEl.textContent = "Network error while logging in.";
+          console.error(err);
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 const container = document.querySelector(".slots");
 
-const Slots = [
+let Slots = [
   { num: "01", state: "available", img: "turtle4.png" },
   { num: "02", state: "available", img: "turtle3.png" },
   { num: "03", state: "occupied", img: "turtle2.png" },
@@ -48,53 +48,120 @@ function renderSlots() {
   syncStatBoxes();
 }
 
-function handleArduinoLine(line) {
-  const clean = line.trim();
-  if (clean.includes("EVENT:IN")) {
-    const openSlot = Slots.find((s) => s.state === "available");
-    if (openSlot) openSlot.state = "occupied";
-    renderSlots();
-  } else if (clean.includes("EVENT:OUT")) {
-    const occupied = Slots.filter((s) => s.state === "occupied");
-    const lastOccupied = occupied[occupied.length - 1];
-    if (lastOccupied) lastOccupied.state = "available";
-    renderSlots();
-  }
-}
+const LOT_IMAGES = [
+  "turtle4.png",
+  "turtle3.png",
+  "turtle2.png",
+  "turtle1.png",
+  "turtle5.png",
+];
 
-async function connectSerial() {
-  if (!("serial" in navigator)) {
-    alert("Use Chrome or Edge over http://localhost or http://127.0.0.1.");
-    return;
-  }
+async function loadLots() {
+  try {
+    let res = await fetch("/api/monitor/status", { credentials: "include" });
+    if (res.ok) {
+      const data = await res.json();
+      const lotsList = Array.isArray(data) ? data : data.lots || [];
+      const lot01 =
+        lotsList.find((l) => String(l.name) === "01") || lotsList[0];
+      const spaces = lot01?.spaces || [];
 
-  const port = await navigator.serial.requestPort();
-  await port.open({ baudRate: 9600 });
-
-  const decoder = new TextDecoderStream();
-  port.readable.pipeTo(decoder.writable);
-  const reader = decoder.readable.getReader();
-
-  let buffer = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += value;
-
-    const parts = buffer.split("\n");
-    buffer = parts.pop();
-    for (const part of parts) {
-      handleArduinoLine(part);
+      if (spaces.length) {
+        Slots = spaces.map((sp, i) => {
+          const code = sp.spaceId || sp.id || sp.name || twoDigits(i + 1);
+          const isTaken = Boolean(sp.taken ?? sp.isTaken ?? sp.is_taken);
+          return {
+            num: twoDigits(code),
+            state: isTaken ? "occupied" : "available",
+            img: LOT_IMAGES[i % LOT_IMAGES.length],
+          };
+        });
+        renderSlots();
+        return;
+      }
     }
+
+    // Fallback to /api/lots if /api/monitor/status requires auth or has no spaces array
+    res = await fetch("/api/lots", { credentials: "include" });
+    if (!res.ok) {
+      console.warn("GET /api/lots status:", res.status);
+      return;
+    }
+    const lotsData = await res.json();
+    const list = Array.isArray(lotsData) ? lotsData : lotsData.lots || [];
+    const lot01 = list.find((l) => String(l.name) === "01") || list[0];
+    if (!lot01) return;
+
+    const total = Number(lot01.total ?? Slots.length);
+    const free = Number(lot01.free ?? total);
+    const takenCount = Math.max(0, total - free);
+
+    Slots = Array.from({ length: total }, (_, i) => ({
+      num: twoDigits(i + 1),
+      state: i < takenCount ? "occupied" : "available",
+      img: LOT_IMAGES[i % LOT_IMAGES.length],
+    }));
+
+    renderSlots();
+  } catch (err) {
+    console.error("loadLots failed:", err);
   }
 }
 
-const serialBtn = document.createElement("button");
-serialBtn.textContent = "Connect Uno R3";
-serialBtn.style.marginBottom = "12px";
-serialBtn.addEventListener("click", () => {
-  connectSerial().catch((err) => console.error("Serial error:", err));
+document.querySelectorAll(".navbar button").forEach((btn) => {
+  const label = btn.textContent.trim().toLowerCase();
+
+  if (label === "dashboard") {
+    btn.addEventListener("click", () => loadLots());
+  } else if (label === "reservation") {
+    btn.addEventListener("click", () => {
+      document
+        .querySelector(".ResCard")
+        ?.scrollIntoView({ behavior: "smooth" });
+    });
+  } else if (label === "demo mode") {
+    btn.addEventListener("click", async () => {
+      try {
+        await fetch("/api/monitor/status", { credentials: "include" });
+      } catch (err) {
+        console.error("demo mode failed:", err);
+      }
+      loadLots();
+    });
+  } else if (label === "logout") {
+    btn.addEventListener("click", async () => {
+      try {
+        await fetch("/api/logout", { method: "POST", credentials: "include" });
+      } catch (err) {
+        console.error("logout failed:", err);
+      }
+    });
+  }
 });
-document.querySelector(".LotCard")?.prepend(serialBtn);
+
+document.querySelector(".ResBtn")?.addEventListener("click", async () => {
+  const openSlot = Slots.find((s) => s.state === "available");
+  if (!openSlot) return;
+
+  try {
+    const res = await fetch("/api/park", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ lot: openSlot.num }),
+    });
+    const body = await res.text();
+    console.log("POST /api/park:", res.status, body);
+    if (res.ok) await loadLots();
+  } catch (err) {
+    console.error("reserve failed:", err);
+  }
+});
 
 renderSlots();
+loadLots();
+
+// to fetch from backend with arduino sensors every 2 seconds
+setInterval(() => {
+  loadLots();
+}, 2000);
